@@ -31,7 +31,7 @@ namespace QuickLook.Plugin.Model3DViewer
             Content = _webView;
         }
 
-        public async void LoadModel(string modelPath, Themes theme)
+        public async void LoadModel(string modelPath, Themes theme, string materialPath = null)
         {
             try
             {
@@ -62,9 +62,10 @@ namespace QuickLook.Plugin.Model3DViewer
 
                 var themeName = theme == Themes.Dark ? "dark" : "light";
                 var modelUrl = $"https://{AssetHost}/{Uri.EscapeDataString(modelFile)}";
+                var materialQuery = materialPath == null ? "" : "&material=" + Uri.EscapeDataString($"https://{AssetHost}/{Uri.EscapeDataString(Path.GetFileName(materialPath))}");
                 _webView.Source = new Uri(
                     $"https://{RendererHost}/index.html" +
-                    $"?url={Uri.EscapeDataString(modelUrl)}&theme={themeName}");
+                    $"?url={Uri.EscapeDataString(modelUrl)}&theme={themeName}{materialQuery}");
             }
             catch
             {

@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { BVHLoader } from 'three/examples/jsm/loaders/BVHLoader.js';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
+import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
+import { VOXLoader, buildMesh as buildVoxMesh } from 'three/examples/jsm/loaders/VOXLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ViewHelper } from 'three/examples/jsm/helpers/ViewHelper.js';
 import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm';
@@ -132,7 +136,7 @@ function frameModel(root: THREE.Object3D) {
   const center = box.getCenter(new THREE.Vector3());
 
   // Derive the distance that fits the whole model from the field of view.
-  const maxDim = Math.max(size.x, size.y, size.z);
+  const maxDim = Math.max(size.x, size.y, size.z, 0.01);
   const fov = (camera.fov * Math.PI) / 180;
   const distance = (maxDim / 2 / Math.tan(fov / 2)) * 1.4;
 
@@ -444,13 +448,75 @@ window.addEventListener('keydown', (e) => {
   infoPanel.classList.toggle('hidden');
 });
 
-async function loadModelFromArrayBuffer(buffer: ArrayBuffer) {
+async function loadModelFromArrayBuffer(buffer: ArrayBuffer, filename = '', assetUrl = '', selectedMaterial = '') {
   showOverlay(t('loading'));
   infoReady = false;
   infoPanel.classList.add('hidden');
   grid.visible = false; // hide until the new model is framed
   try {
     disposeCurrent();
+
+    if (filename.toLowerCase().endsWith('.vox')) {
+      const result = new VOXLoader().parse(buffer);
+      if (!result || !result.chunks?.length) throw new Error('No voxel models found');
+      let root = result.scene;
+      if (!root) {
+        root = new THREE.Group();
+        for (const chunk of result.chunks) root.add(buildVoxMesh(chunk));
+      }
+      applyModel(root, null, [], { format: 'VOX', bytes: buffer.byteLength });
+      return;
+    }
+
+    if (filename.toLowerCase().endsWith('.obj')) {
+      const text = new TextDecoder().decode(buffer);
+      const loader = new OBJLoader();
+      const declared = /^\s*mtllib\s+(.+?)\s*$/im.exec(text)?.[1]?.trim().replace(/^"|"$/g, '');
+      const materialUrl = selectedMaterial || (declared && assetUrl ? new URL(declared.replace(/\\/g, '/'), assetUrl).href : '');
+      if (materialUrl) {
+        try {
+          const response = await fetch(materialUrl);
+          if (!response.ok) throw new Error(`Material file returned ${response.status}`);
+          const manager = new THREE.LoadingManager();
+          const materialLoader = new MTLLoader(manager);
+          const materials = materialLoader.parse(await response.text(), new URL('.', materialUrl).href);
+          const texturesReady = new Promise<void>((resolve) => { manager.onLoad = () => resolve(); });
+          manager.itemStart('material-setup');
+          materials.preload();
+          manager.itemEnd('material-setup');
+          await texturesReady;
+          for (const material of Object.values(materials.materials)) {
+            const phong = material as THREE.MeshPhongMaterial;
+            const image = phong.map?.image as CanvasImageSource | undefined;
+            if (!image) continue;
+            try {
+              const canvas = document.createElement('canvas');
+              const source = image as HTMLImageElement;
+              canvas.width = source.naturalWidth || source.width;
+              canvas.height = source.naturalHeight || source.height;
+              const context = canvas.getContext('2d', { willReadFrequently: true });
+              if (!context || !canvas.width || !canvas.height) continue;
+              context.drawImage(image, 0, 0);
+              const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+              for (let i = 3; i < pixels.length; i += 4) {
+                if (pixels[i] < 255) { phong.transparent = true; phong.alphaTest = 0.01; phong.needsUpdate = true; break; }
+              }
+            } catch (error) { console.warn('Could not inspect texture transparency', error); }
+          }
+          loader.setMaterials(materials);
+        } catch (error) { console.warn('OBJ material unavailable; showing untextured geometry', error); }
+      }
+      applyModel(loader.parse(text), null, [], { format: 'OBJ', bytes: buffer.byteLength });
+      return;
+    }
+
+    if (filename.toLowerCase().endsWith('.bvh')) {
+      const result = new BVHLoader().parse(new TextDecoder().decode(buffer));
+      const root = result.skeleton.bones[0];
+      if (!root) throw new Error('BVH contains no skeleton');
+      applyModel(root, null, [result.clip], { format: 'BVH', bytes: buffer.byteLength });
+      return;
+    }
 
     if (isFBX(new Uint8Array(buffer))) {
       // --- FBX ---
@@ -532,8 +598,8 @@ window.addEventListener('message', (event) => {
     showOverlay(t('loading'));
     fetch(url)
       .then((r) => r.arrayBuffer())
-      .then((buf) => loadModelFromArrayBuffer(buf))
-      .catch(() => showOverlay(t('failed'), true));
+      .then((buf) => loadModelFromArrayBuffer(buf, new URL(url).pathname, url, new URLSearchParams(location.search).get('material') || ''))
+      .catch(() => { showOverlay(t('failed'), true); notifyHost('error'); });
     return;
   }
 
@@ -546,7 +612,7 @@ window.addEventListener('message', (event) => {
     window.addEventListener('drop', (e) => {
       e.preventDefault();
       const file = e.dataTransfer?.files?.[0];
-      if (file) void file.arrayBuffer().then((buf) => loadModelFromArrayBuffer(buf));
+      if (file) void file.arrayBuffer().then((buf) => loadModelFromArrayBuffer(buf, file.name));
     });
   }
 })();

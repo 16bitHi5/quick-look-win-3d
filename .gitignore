@@ -334,3 +334,6 @@ ASALocalRun/
 
 # Claude Code local tooling config (dev only)
 .claude/
+renderer/.npm-cache/
+/preview-workspace.txt
+/package-test/

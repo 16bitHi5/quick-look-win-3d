@@ -33,9 +33,7 @@
          NuGet 化に伴い本プロジェクトに移設。-ExecutionPolicy Bypass で実行ポリシー非依存。
          生成失敗時も既存ファイルでビルドを続行する(ContinueOnError)。 -->
     <Target Name="GenerateVersionInfo" BeforeTargets="BeforeBuild">
-        <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\Scripts\update-version.ps1&quot;"
-              WorkingDirectory="$(MSBuildProjectDirectory)"
-              ContinueOnError="true" />
+        <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\Scripts\update-version.ps1&quot;" WorkingDirectory="$(MSBuildProjectDirectory)" ContinueOnError="true" />
     </Target>
 
     <!-- renderer/ は Node プロジェクト。C# ビルドの対象から外す(node_modules 等の巨大ツリーを除外) -->
@@ -56,6 +54,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <None Update="export-preview.py" CopyToOutputDirectory="PreserveNewest" />
         <None Include="QuickLook.Plugin.Metadata.Base.config" />
         <None Include="QuickLook.Plugin.Metadata.config">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
@@ -70,6 +69,7 @@
         <PackageReference Include="QuickLook.Common" Version="4.5.0">
             <ExcludeAssets>runtime</ExcludeAssets>
         </PackageReference>
+        <PackageReference Include="ZstdSharp.Port" Version="0.8.7" />
     </ItemGroup>
 
     <ItemGroup>
