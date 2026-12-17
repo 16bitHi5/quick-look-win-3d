@@ -24,10 +24,18 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: renderer/package-lock.json
+          cache-dependency-path: |
+            renderer/package-lock.json
+            SplatPreview/renderer/package-lock.json
 
       - name: Build renderer (Three.js)
         working-directory: renderer
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Gaussian splat renderer
+        working-directory: SplatPreview/renderer
         run: |
           npm ci
           npm run build
@@ -40,22 +48,31 @@ jobs:
       - name: Build plugin (Release)
         run: dotnet build QuickLook.Plugin.Model3DViewer.sln -c Release
 
+      - name: Build Gaussian splat plugin (Release)
+        run: dotnet build SplatPreview/QuickLook.Plugin.SplatPreview.csproj -c Release
+
       - name: Pack .qlplugin
         shell: pwsh
         working-directory: Scripts
-        run: ./pack-zip.ps1
+        run: |
+          ./pack-zip.ps1
+          ./pack-splat.ps1
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: QuickLook.Plugin.Model3DViewer
-          path: QuickLook.Plugin.Model3DViewer.qlplugin
+          name: QuickLook-3D-Plugins
+          path: |
+            QuickLook.Plugin.Model3DViewer.qlplugin
+            QuickLook.Plugin.SplatPreview.qlplugin
           if-no-files-found: error
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: QuickLook.Plugin.Model3DViewer.qlplugin
+          files: |
+            QuickLook.Plugin.Model3DViewer.qlplugin
+            QuickLook.Plugin.SplatPreview.qlplugin
           generate_release_notes: true
           fail_on_unmatched_files: true

@@ -337,3 +337,5 @@ ASALocalRun/
 renderer/.npm-cache/
 /preview-workspace.txt
 /package-test/
+/QuickLook.Plugin.SplatPreview.qlplugin
+/SplatPreview/renderer/dist/

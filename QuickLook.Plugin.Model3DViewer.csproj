@@ -39,9 +39,13 @@
     <!-- renderer/ は Node プロジェクト。C# ビルドの対象から外す(node_modules 等の巨大ツリーを除外) -->
     <ItemGroup>
       <Compile Remove="renderer\**" />
+      <Compile Remove="SplatPreview\**" />
       <EmbeddedResource Remove="renderer\**" />
+      <EmbeddedResource Remove="SplatPreview\**" />
       <None Remove="renderer\**" />
+      <None Remove="SplatPreview\**" />
       <Page Remove="renderer\**" />
+      <Page Remove="SplatPreview\**" />
     </ItemGroup>
 
     <!-- ビルド済みレンダラー(renderer/dist)を出力の renderer/ に同梱。
